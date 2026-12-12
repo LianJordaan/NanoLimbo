@@ -39,6 +39,8 @@ public class PacketPlayerInfo implements PacketOut {
     private int gameMode = 3;
     private String username = "";
     private UUID uuid;
+    private String textures;
+    private String texturesSignature;
 
     @Override
     public void encode(@NonNull ByteMessage msg, @NonNull Version version) {
@@ -57,7 +59,7 @@ public class PacketPlayerInfo implements PacketOut {
                 msg.writeVarInt(1); // Array length (1 element)
                 msg.writeUuid(this.uuid); // UUID
                 msg.writeString(this.username); //Username
-                msg.writeVarInt(0); //Properties (0 is empty)
+                writeProperties(msg);
 
                 msg.writeVarInt(this.gameMode); //Gamemode
                 msg.writeBoolean(true); //Update listed
@@ -68,7 +70,7 @@ public class PacketPlayerInfo implements PacketOut {
             msg.writeVarInt(1);
             msg.writeUuid(this.uuid);
             msg.writeString(this.username);
-            msg.writeVarInt(0);
+            writeProperties(msg);
             msg.writeVarInt(this.gameMode);
             msg.writeVarInt(60);
             msg.writeBoolean(false);
@@ -77,6 +79,17 @@ public class PacketPlayerInfo implements PacketOut {
                 msg.writeBoolean(false);
             }
         }
+    }
+
+    private void writeProperties(@NonNull ByteMessage msg) {
+        boolean hasTextures = textures != null && !textures.isBlank();
+        msg.writeVarInt(hasTextures ? 1 : 0);
+        if (!hasTextures) return;
+        msg.writeString("textures");
+        msg.writeString(textures);
+        boolean signed = texturesSignature != null && !texturesSignature.isBlank();
+        msg.writeBoolean(signed);
+        if (signed) msg.writeString(texturesSignature);
     }
 
     @Override

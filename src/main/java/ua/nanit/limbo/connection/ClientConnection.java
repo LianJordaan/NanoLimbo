@@ -38,6 +38,7 @@ import ua.nanit.limbo.protocol.PacketSnapshot;
 import ua.nanit.limbo.protocol.packets.login.PacketLoginDisconnect;
 import ua.nanit.limbo.protocol.packets.play.PacketDisconnect;
 import ua.nanit.limbo.protocol.packets.play.PacketKeepAlive;
+import ua.nanit.limbo.protocol.packets.play.PacketPlayerInfo;
 import ua.nanit.limbo.protocol.registry.State;
 import ua.nanit.limbo.protocol.registry.Version;
 import ua.nanit.limbo.server.LimboServer;
@@ -169,6 +170,7 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
             disconnect(Component.text("The waiting area is temporarily unavailable for this client."));
             return;
         }
+        if (server.getStaticWorld() != null) fetchSkin();
         updateState(State.PLAY);
 
         Runnable sendPlayPackets = () -> {
@@ -185,7 +187,15 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
                 writePacket(PacketSnapshots.PACKET_SPAWN_POSITION);
             }
 
-            if (server.getConfig().isUsePlayerList() || clientVersion.equals(Version.V1_16_4)) {
+            if (server.getStaticWorld() != null) {
+                PacketPlayerInfo info = new PacketPlayerInfo();
+                info.setUsername(gameProfile.getUsername() == null ? "Player" : gameProfile.getUsername());
+                info.setUuid(gameProfile.getUuid());
+                info.setGameMode(2);
+                info.setTextures(gameProfile.getTextures());
+                info.setTexturesSignature(gameProfile.getTexturesSignature());
+                writePacket(info);
+            } else if (server.getConfig().isUsePlayerList() || clientVersion.equals(Version.V1_16_4)) {
                 writePacket(PacketSnapshots.PACKET_PLAYER_INFO);
             }
 
@@ -322,6 +332,34 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
             PacketKeepAlive keepAlive = new PacketKeepAlive();
             keepAlive.setId(ThreadLocalRandom.current().nextLong());
             sendPacket(keepAlive);
+        }
+    }
+
+    private void fetchSkin() {
+        UUID id = gameProfile.getUuid();
+        if (id == null || gameProfile.getTextures() != null) return;
+        try {
+            java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                    .connectTimeout(java.time.Duration.ofSeconds(2)).build();
+            java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
+                    .uri(java.net.URI.create("https://sessionserver.mojang.com/session/minecraft/profile/"
+                            + id.toString().replace("-", "") + "?unsigned=false"))
+                    .timeout(java.time.Duration.ofSeconds(3))
+                    .GET().build();
+            var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() != 200) return;
+            com.google.gson.JsonObject profile = com.google.gson.JsonParser.parseString(response.body()).getAsJsonObject();
+            if (!profile.has("properties") || !profile.get("properties").isJsonArray()) return;
+            for (var element : profile.getAsJsonArray("properties")) {
+                if (!element.isJsonObject()) continue;
+                com.google.gson.JsonObject property = element.getAsJsonObject();
+                if (!"textures".equals(property.has("name") ? property.get("name").getAsString() : null)) continue;
+                gameProfile.setTextures(property.has("value") ? property.get("value").getAsString() : null);
+                gameProfile.setTexturesSignature(property.has("signature") ? property.get("signature").getAsString() : null);
+                break;
+            }
+        } catch (Exception ignored) {
+            // Missing or unreachable skins are simply rendered as the default skin.
         }
     }
 

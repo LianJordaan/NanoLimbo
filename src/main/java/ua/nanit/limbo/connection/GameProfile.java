@@ -29,4 +29,8 @@ public class GameProfile {
     private UUID uuid;
     @Nullable
     private String username;
+    @Nullable
+    private String textures;
+    @Nullable
+    private String texturesSignature;
 }
