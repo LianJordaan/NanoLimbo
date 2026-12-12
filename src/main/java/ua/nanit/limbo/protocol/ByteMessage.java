@@ -306,7 +306,7 @@ public class ByteMessage extends ByteBuf {
         if (bits.length() > size) {
             throw new StackOverflowError("BitSet too large (expected " + size + " got " + bits.size() + ")");
         }
-        buf.writeBytes(Arrays.copyOf(bits.toByteArray(), (size + 8) >> 3));
+        buf.writeBytes(Arrays.copyOf(bits.toByteArray(), (size + 7) >> 3));
     }
 
     public PlayerPublicKey readPublicKey() {

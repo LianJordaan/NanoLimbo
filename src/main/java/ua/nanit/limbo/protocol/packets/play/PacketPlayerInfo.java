@@ -107,6 +107,7 @@ public class PacketPlayerInfo implements PacketOut {
         UPDATE_LISTED,
         UPDATE_LATENCY,
         UPDATE_DISPLAY_NAME,
+        UPDATE_LIST_PRIORITY,
         UPDATE_HAT
     }
 }
