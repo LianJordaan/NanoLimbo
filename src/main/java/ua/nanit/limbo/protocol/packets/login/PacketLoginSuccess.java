@@ -35,6 +35,8 @@ public class PacketLoginSuccess implements PacketOut {
     private UUID uuid;
     private String username;
     private UUID sessionId;
+    private String textures;
+    private String texturesSignature;
 
     @Override
     public void encode(@NonNull ByteMessage msg, @NonNull Version version) {
@@ -47,7 +49,15 @@ public class PacketLoginSuccess implements PacketOut {
         }
         msg.writeString(this.username);
         if (version.moreOrEqual(Version.V1_19)) {
-            msg.writeVarInt(0);
+            boolean hasTextures = textures != null && !textures.isBlank();
+            msg.writeVarInt(hasTextures ? 1 : 0);
+            if (hasTextures) {
+                msg.writeString("textures");
+                msg.writeString(textures);
+                boolean signed = texturesSignature != null && !texturesSignature.isBlank();
+                msg.writeBoolean(signed);
+                if (signed) msg.writeString(texturesSignature);
+            }
         }
         if (version.fromTo(Version.V1_20_5, Version.V1_21)) {
             msg.writeBoolean(true);

@@ -73,7 +73,10 @@ class ClientConnectionTest {
         setField("packetHandler", new PacketHandler(server));
 
         previousLoginSuccess = PacketSnapshots.PACKET_LOGIN_SUCCESS;
-        PacketLoginSuccess success = new PacketLoginSuccess(UUID.randomUUID(), "Limbo", UUID.randomUUID());
+        PacketLoginSuccess success = new PacketLoginSuccess();
+        success.setUuid(UUID.randomUUID());
+        success.setUsername("Limbo");
+        success.setSessionId(UUID.randomUUID());
         PacketSnapshots.PACKET_LOGIN_SUCCESS = PacketSnapshot.of(success, Version.V1_20_2);
     }
 

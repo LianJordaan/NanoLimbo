@@ -36,6 +36,7 @@ import ua.nanit.limbo.connection.pipeline.PacketEncoder;
 import ua.nanit.limbo.protocol.Packet;
 import ua.nanit.limbo.protocol.PacketSnapshot;
 import ua.nanit.limbo.protocol.packets.login.PacketLoginDisconnect;
+import ua.nanit.limbo.protocol.packets.login.PacketLoginSuccess;
 import ua.nanit.limbo.protocol.packets.play.PacketDisconnect;
 import ua.nanit.limbo.protocol.packets.play.PacketKeepAlive;
 import ua.nanit.limbo.protocol.packets.play.PacketPlayerInfo;
@@ -154,7 +155,18 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
             oldConnection.disconnect(Component.text("You logged in from another location", NamedTextColor.RED));
         }
 
-        sendPacket(PacketSnapshots.PACKET_LOGIN_SUCCESS);
+        if (server.getStaticWorld() != null && clientVersion.equals(Version.V26_3)) {
+            fetchSkin();
+            PacketLoginSuccess success = new PacketLoginSuccess();
+            success.setUuid(gameProfile.getUuid());
+            success.setUsername(gameProfile.getUsername() == null ? "Player" : gameProfile.getUsername());
+            success.setTextures(gameProfile.getTextures());
+            success.setTexturesSignature(gameProfile.getTexturesSignature());
+            success.setSessionId(UUID.randomUUID());
+            sendPacket(success);
+        } else {
+            sendPacket(PacketSnapshots.PACKET_LOGIN_SUCCESS);
+        }
 
         // Preparing for configuration mode
         if (clientVersion.moreOrEqual(Version.V1_20_2)) {
