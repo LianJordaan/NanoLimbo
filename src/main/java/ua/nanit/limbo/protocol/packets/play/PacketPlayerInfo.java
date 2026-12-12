@@ -54,6 +54,8 @@ public class PacketPlayerInfo implements PacketOut {
                 actions.add(Action.ADD_PLAYER);
                 actions.add(Action.UPDATE_LISTED);
                 actions.add(Action.UPDATE_GAMEMODE);
+                boolean hat = version.moreOrEqual(Version.V1_21_4);
+                if (hat) actions.add(Action.UPDATE_HAT);
                 msg.writeEnumSet(actions, Action.class);
 
                 msg.writeVarInt(1); // Array length (1 element)
@@ -63,6 +65,7 @@ public class PacketPlayerInfo implements PacketOut {
 
                 msg.writeVarInt(this.gameMode); //Gamemode
                 msg.writeBoolean(true); //Update listed
+                if (hat) msg.writeBoolean(true); //Show the second skin layer
                 return;
             }
 
@@ -103,6 +106,7 @@ public class PacketPlayerInfo implements PacketOut {
         UPDATE_GAMEMODE,
         UPDATE_LISTED,
         UPDATE_LATENCY,
-        UPDATE_DISPLAY_NAME
+        UPDATE_DISPLAY_NAME,
+        UPDATE_HAT
     }
 }
