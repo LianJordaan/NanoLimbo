@@ -157,6 +157,8 @@ public enum State {
     },
     PLAY {
         {
+            serverBound.register(PacketMovePosition::new, map(0x1E, V26_3, Version.getMax()));
+            serverBound.register(PacketMovePositionRotation::new, map(0x1F, V26_3, Version.getMax()));
             serverBound.register(PacketKeepAlive::new,
                     map(0x00, V1_7_2, V1_8),
                     map(0x0B, V1_9, V1_11_1),

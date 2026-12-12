@@ -27,6 +27,7 @@ import ua.nanit.limbo.connection.ClientConnection;
 import ua.nanit.limbo.connection.PacketHandler;
 import ua.nanit.limbo.connection.PacketSnapshots;
 import ua.nanit.limbo.world.DimensionRegistry;
+import ua.nanit.limbo.world.schematic.LimboWorld;
 
 import java.nio.file.Paths;
 import java.util.concurrent.ScheduledFuture;
@@ -39,6 +40,7 @@ public final class LimboServer {
     private PacketHandler packetHandler;
     private Connections connections;
     private DimensionRegistry dimensionRegistry;
+    private LimboWorld staticWorld;
     private ScheduledFuture<?> keepAliveTask;
 
     private EventLoopGroup bossGroup;
@@ -49,6 +51,14 @@ public final class LimboServer {
     public void start() throws Exception {
         config = new LimboConfig(Paths.get("./"));
         config.load();
+        String releasePath = System.getenv("BB_LIMBO_RELEASE_DIR");
+        if ((releasePath == null || releasePath.isBlank())
+                && java.nio.file.Files.exists(Paths.get("limbo-active"), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            releasePath = "limbo-active";
+        }
+        if (releasePath != null && !releasePath.isBlank()) {
+            staticWorld = LimboWorld.load(Paths.get(releasePath));
+        }
 
         Log.setLevel(config.getDebugLevel());
         Log.info("Starting server...");

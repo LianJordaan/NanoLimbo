@@ -40,6 +40,7 @@ import ua.nanit.limbo.util.UUIDUtils;
 import ua.nanit.limbo.world.DimensionRegistry;
 import ua.nanit.limbo.world.DimensionType;
 import ua.nanit.limbo.world.VersionedDimension;
+import ua.nanit.limbo.world.schematic.LimboWorld;
 
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
@@ -103,23 +104,24 @@ public class PacketSnapshots {
         DimensionType dimensionType = server.getConfig().getDimensionType();
         DimensionRegistry dimensionRegistry = server.getDimensionRegistry();
         VersionedDimension versionedDimension = dimensionType.createVersionedDimension(dimensionRegistry);
+        LimboWorld staticWorld = server.getStaticWorld();
         packetLogin.setEntityId(new Random().nextInt(1, 999999));
         packetLogin.setEnableRespawnScreen(true);
         packetLogin.setFlat(false);
-        packetLogin.setGameMode(server.getConfig().getGameMode());
+        packetLogin.setGameMode(staticWorld == null ? server.getConfig().getGameMode() : 2);
         packetLogin.setSecureProfile(server.getConfig().isSecureProfile());
         packetLogin.setHardcore(false);
         packetLogin.setMaxPlayers(server.getConfig().getMaxPlayers());
         packetLogin.setPreviousGameMode(-1);
         packetLogin.setReducedDebugInfo(true);
         packetLogin.setDebug(false);
-        packetLogin.setViewDistance(0);
+        packetLogin.setViewDistance(staticWorld == null ? 0 : 10);
         packetLogin.setSeed(0);
         packetLogin.setDimension(versionedDimension);
 
         PacketPlayerAbilities playerAbilities = new PacketPlayerAbilities();
         playerAbilities.setFlyingSpeed(0.0F);
-        playerAbilities.setFlying(true);
+        playerAbilities.setFlying(staticWorld == null);
         playerAbilities.setFieldOfView(0.1F);
 
         int teleportId = ThreadLocalRandom.current().nextInt();
@@ -128,22 +130,24 @@ public class PacketSnapshots {
                 = new PacketPlayerPositionAndLook(0, 64, 0, 0, 0, teleportId);
 
         PacketPlayerPositionAndLook positionAndLook
-                = new PacketPlayerPositionAndLook(0, 400, 0, 0, 0, teleportId);
+                = staticWorld == null ? new PacketPlayerPositionAndLook(0, 400, 0, 0, 0, teleportId)
+                : new PacketPlayerPositionAndLook(staticWorld.spawnX(), staticWorld.spawnY(), staticWorld.spawnZ(),
+                        staticWorld.yaw(), staticWorld.pitch(), teleportId);
 
         PacketSpawnPosition packetSpawnPosition = new PacketSpawnPosition(
                 versionedDimension.getKey(),
-                0,
-                400,
-                0,
-                0,
-                0
+                staticWorld == null ? 0 : (int) Math.floor(staticWorld.spawnX()),
+                staticWorld == null ? 400 : (int) Math.floor(staticWorld.spawnY()),
+                staticWorld == null ? 0 : (int) Math.floor(staticWorld.spawnZ()),
+                staticWorld == null ? 0 : staticWorld.yaw(),
+                staticWorld == null ? 0 : staticWorld.pitch()
         );
 
         PacketDeclareCommands declareCommands = new PacketDeclareCommands();
 
         PacketPlayerInfo info = new PacketPlayerInfo();
         info.setUsername(playerListName);
-        info.setGameMode(server.getConfig().getGameMode());
+        info.setGameMode(staticWorld == null ? server.getConfig().getGameMode() : 2);
         info.setUuid(uuid);
 
         PACKET_LOGIN_SUCCESS = PacketSnapshot.of(loginSuccess);
@@ -184,7 +188,7 @@ public class PacketSnapshots {
             PACKET_JOIN_MESSAGE = PacketSnapshot.of(joinMessage);
         }
 
-        if (server.getConfig().isUseBossBar()) {
+        if (staticWorld == null && server.getConfig().isUseBossBar()) {
             PacketBossBar bossBar = new PacketBossBar();
             bossBar.setBossBar(server.getConfig().getBossBar());
             bossBar.setUuid(UUID.randomUUID());
@@ -303,14 +307,18 @@ public class PacketSnapshots {
 
         List<PacketSnapshot> chunks = new ArrayList<>();
         // Make multiple chunks for edges
-        for (int chunkX = chunkXOffset - chunkEdgeSize; chunkX <= chunkXOffset + chunkEdgeSize; ++chunkX) {
-            for (int chunkZ = chunkZOffset - chunkEdgeSize; chunkZ <= chunkZOffset + chunkEdgeSize; ++chunkZ) {
+        int maxX = staticWorld == null ? chunkXOffset + chunkEdgeSize : (staticWorld.schematic().width() - 1) / 16 + 1;
+        int maxZ = staticWorld == null ? chunkZOffset + chunkEdgeSize : (staticWorld.schematic().length() - 1) / 16 + 1;
+        for (int chunkX = chunkXOffset - chunkEdgeSize; chunkX <= maxX; ++chunkX) {
+            for (int chunkZ = chunkZOffset - chunkEdgeSize; chunkZ <= maxZ; ++chunkZ) {
                 PacketChunkWithLight packetChunkWithLight = new PacketChunkWithLight();
                 packetChunkWithLight.setX(chunkX);
                 packetChunkWithLight.setZ(chunkZ);
                 packetChunkWithLight.setDimension(versionedDimension);
+                packetChunkWithLight.setStaticWorld(staticWorld);
 
-                chunks.add(PacketSnapshot.of(packetChunkWithLight));
+                chunks.add(staticWorld == null ? PacketSnapshot.of(packetChunkWithLight)
+                        : PacketSnapshot.of(packetChunkWithLight, Version.V26_3));
             }
         }
         PACKETS_CHUNKS = chunks;

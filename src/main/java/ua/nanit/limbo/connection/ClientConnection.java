@@ -165,6 +165,10 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
     }
 
     public void spawnPlayer() {
+        if (server.getStaticWorld() != null && !clientVersion.equals(Version.V26_3)) {
+            disconnect(Component.text("The waiting area is temporarily unavailable for this client."));
+            return;
+        }
         updateState(State.PLAY);
 
         Runnable sendPlayPackets = () -> {
@@ -319,6 +323,25 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
             keepAlive.setId(ThreadLocalRandom.current().nextLong());
             sendPacket(keepAlive);
         }
+    }
+
+    private long lastLimboReturnNanos;
+
+    public void rejectInvalidMovement() {
+        disconnect(Component.text("Invalid movement."));
+    }
+
+    public void checkLimboMovement(double x, double y, double z) {
+        var world = server.getStaticWorld();
+        if (world == null) return;
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) { rejectInvalidMovement(); return; }
+        if (world.containsPosition(x, y, z)) return;
+        long now = System.nanoTime();
+        if (now - lastLimboReturnNanos < TimeUnit.MILLISECONDS.toNanos(500)) return;
+        lastLimboReturnNanos = now;
+        sendPacket(new ua.nanit.limbo.protocol.packets.play.PacketPlayerPositionAndLook(
+                world.spawnX(), world.spawnY(), world.spawnZ(), world.yaw(), world.pitch(),
+                ThreadLocalRandom.current().nextInt()));
     }
 
     public void sendPacket(@NonNull Object packet) {

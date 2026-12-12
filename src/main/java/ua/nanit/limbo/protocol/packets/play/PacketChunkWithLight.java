@@ -27,8 +27,13 @@ import ua.nanit.limbo.protocol.MetadataWriter;
 import ua.nanit.limbo.protocol.PacketOut;
 import ua.nanit.limbo.protocol.registry.Version;
 import ua.nanit.limbo.world.VersionedDimension;
+import ua.nanit.limbo.world.schematic.LimboWorld;
+import ua.nanit.limbo.world.schematic.StaticSchematic;
 
+import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -39,9 +44,14 @@ public class PacketChunkWithLight implements PacketOut {
     private int x;
     private int z;
     private VersionedDimension dimension;
+    private LimboWorld staticWorld;
 
     @Override
     public void encode(@NonNull ByteMessage buf, @NonNull Version version) {
+        if (staticWorld != null) {
+            encodeStatic(buf, version);
+            return;
+        }
         buf.writeInt(this.x);
         buf.writeInt(this.z);
 
@@ -52,6 +62,102 @@ public class PacketChunkWithLight implements PacketOut {
         buf.writeVarInt(0);
 
         writeLightData(buf, version);
+    }
+
+    /** 26.3 packet layout; older clients must be translated by the qualified Proxy. */
+    private void encodeStatic(ByteMessage out, Version version) {
+        if (!version.equals(Version.V26_3)) throw new IllegalArgumentException("Static Limbo requires the 26.3 backend protocol");
+        StaticSchematic schematic = staticWorld.schematic();
+        int minY = dimension.getDefaultCodec(version).getInt("min_y");
+        int sections = dimension.getChunkSections(version);
+        out.writeInt(x); out.writeInt(z);
+        long[] heightmap = new long[37];
+        for (int localZ = 0; localZ < 16; localZ++) for (int localX = 0; localX < 16; localX++) {
+            int worldX = x * 16 + localX, worldZ = z * 16 + localZ;
+            int top = minY;
+            if (worldX >= 0 && worldX < schematic.width() && worldZ >= 0 && worldZ < schematic.length()) {
+                for (int y = schematic.height() - 1; y >= 0; y--) {
+                    if (staticWorld.nativeState(schematic.block(worldX, y, worldZ)) != 0) { top = LimboWorld.BASE_Y + y + 1; break; }
+                }
+            }
+            int column = localZ * 16 + localX;
+            heightmap[column / 7] |= (long) Math.max(0, top - minY) << ((column % 7) * 9);
+        }
+        writeHeightmaps(out, version, Map.of(HeightMapType.MOTION_BLOCKING, heightmap));
+        ByteMessage sectionData = ByteMessage.create();
+        try {
+            for (int section = 0; section < sections; section++) writeStaticSection(sectionData, version, minY + section * 16);
+            out.writeVarInt(sectionData.readableBytes());
+            out.writeBytes(sectionData);
+        } finally { sectionData.release(); }
+        List<CompoundBinaryTag> signs = new ArrayList<>();
+        for (CompoundBinaryTag sign : schematic.signs()) {
+            int[] pos = sign.getIntArray("Pos");
+            if ((pos[0] >> 4) == x && (pos[2] >> 4) == z) signs.add(sign);
+        }
+        out.writeVarInt(signs.size());
+        for (CompoundBinaryTag sign : signs) {
+            int[] pos = sign.getIntArray("Pos");
+            out.writeByte(((pos[0] & 15) << 4) | (pos[2] & 15));
+            out.writeShort(LimboWorld.BASE_Y + pos[1]);
+            out.writeVarInt(staticWorld.signTypeId("minecraft:hanging_sign".equals(sign.getString("Id"))));
+            out.writeCompoundTag(sign.getCompound("Data"), version);
+        }
+        BitSet sky = new BitSet(sections + 2); sky.set(0, sections + 2);
+        BitSet emptyBlock = new BitSet(sections + 2); emptyBlock.set(0, sections + 2);
+        out.writeBitSet(sky, version); out.writeBitSet(null, version);
+        out.writeBitSet(null, version); out.writeBitSet(emptyBlock, version);
+        out.writeVarInt(sections + 2);
+        byte[] light = new byte[2048]; java.util.Arrays.fill(light, (byte) 0xff);
+        for (int i = 0; i < sections + 2; i++) { out.writeVarInt(light.length); out.writeBytes(light); }
+        out.writeVarInt(0);
+    }
+
+    private void writeStaticSection(ByteMessage out, Version version, int baseY) {
+        StaticSchematic schematic = staticWorld.schematic();
+        int[] states = new int[4096];
+        Map<Integer, Integer> localPalette = new LinkedHashMap<>();
+        int count = 0, fluids = 0;
+        for (int ly = 0; ly < 16; ly++) for (int lz = 0; lz < 16; lz++) for (int lx = 0; lx < 16; lx++) {
+            int wx = x * 16 + lx, wz = z * 16 + lz, sy = baseY + ly - LimboWorld.BASE_Y;
+            int state = 0;
+            if (wx >= 0 && wx < schematic.width() && wz >= 0 && wz < schematic.length() && sy >= 0 && sy < schematic.height()) {
+                int paletteId = schematic.block(wx, sy, wz);
+                state = staticWorld.nativeState(paletteId);
+                String block = schematic.palette().get(paletteId);
+                if (block.startsWith("minecraft:water[") || block.equals("minecraft:water")
+                        || block.startsWith("minecraft:lava[") || block.equals("minecraft:lava")
+                        || block.contains("waterlogged=true")) fluids++;
+            }
+            if (state != 0) count++;
+            states[(ly << 8) | (lz << 4) | lx] = state;
+            localPalette.computeIfAbsent(state, ignored -> localPalette.size());
+        }
+        out.writeShort(count); out.writeShort(fluids);
+        if (localPalette.size() == 1) {
+            out.writeByte(0); out.writeVarInt(localPalette.keySet().iterator().next());
+        } else {
+            boolean global = localPalette.size() > 256;
+            int bits = global ? staticWorld.nativeStateBits()
+                    : Math.max(4, 32 - Integer.numberOfLeadingZeros(localPalette.size() - 1));
+            out.writeByte(bits);
+            if (!global) {
+                out.writeVarInt(localPalette.size());
+                for (int state : localPalette.keySet()) out.writeVarInt(state);
+            }
+            int perWord = 64 / bits;
+            long mask = (1L << bits) - 1;
+            for (int first = 0; first < states.length; first += perWord) {
+                long packed = 0;
+                for (int offset = 0; offset < perWord && first + offset < states.length; offset++) {
+                    int state = states[first + offset];
+                    int value = global ? state : localPalette.get(state);
+                    packed |= ((long) value & mask) << (offset * bits);
+                }
+                out.writeLong(packed);
+            }
+        }
+        out.writeByte(0); out.writeVarInt(0); // single biome
     }
 
     @Override

@@ -19,11 +19,20 @@ package ua.nanit.limbo;
 
 import ua.nanit.limbo.server.LimboServer;
 import ua.nanit.limbo.server.Log;
+import ua.nanit.limbo.world.schematic.LimboWorld;
+import java.nio.file.Paths;
 
 public final class NanoLimbo {
 
     public static void main(String[] args) {
         try {
+            if (args.length == 2 && args[0].equals("--validate-release")) {
+                LimboWorld world = LimboWorld.load(Paths.get(args[1]));
+                System.out.println("Validated Limbo release: " + world.schematic().width() + "x"
+                        + world.schematic().height() + "x" + world.schematic().length());
+                return;
+            }
+            if (args.length != 0) throw new IllegalArgumentException("Unknown command-line arguments");
             new LimboServer().start();
         } catch (Exception e) {
             Log.error("Cannot start server: ", e);
