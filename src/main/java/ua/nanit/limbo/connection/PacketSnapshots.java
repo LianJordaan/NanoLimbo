@@ -49,6 +49,7 @@ import java.util.concurrent.ThreadLocalRandom;
 public class PacketSnapshots {
 
     public static PacketSnapshot PACKET_LOGIN_SUCCESS;
+    public static int PLAYER_ENTITY_ID;
     public static PacketSnapshot PACKET_JOIN_GAME;
     public static PacketSnapshot PACKET_SPAWN_POSITION;
     public static PacketSnapshot PACKET_PLUGIN_MESSAGE;
@@ -105,7 +106,8 @@ public class PacketSnapshots {
         DimensionRegistry dimensionRegistry = server.getDimensionRegistry();
         VersionedDimension versionedDimension = dimensionType.createVersionedDimension(dimensionRegistry);
         LimboWorld staticWorld = server.getStaticWorld();
-        packetLogin.setEntityId(new Random().nextInt(1, 999999));
+        PLAYER_ENTITY_ID = new Random().nextInt(1, 999999);
+        packetLogin.setEntityId(PLAYER_ENTITY_ID);
         packetLogin.setEnableRespawnScreen(true);
         packetLogin.setFlat(false);
         packetLogin.setGameMode(staticWorld == null ? server.getConfig().getGameMode() : 2);

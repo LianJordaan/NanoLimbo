@@ -188,11 +188,32 @@ public class PacketHandler {
                 String address = msg.readString();
                 UUID uuid = msg.readUuid();
                 String userName = msg.readString();
+                int propertyCount = msg.readVarInt();
+                if (propertyCount < 0 || propertyCount > 64) {
+                    conn.disconnect(Component.text("Invalid forwarded player profile", NamedTextColor.RED));
+                    return;
+                }
+                String textures = null, textureSignature = null;
+                for (int i = 0; i < propertyCount; i++) {
+                    String name = msg.readString(64);
+                    String value = msg.readString(32767);
+                    String signature = msg.readBoolean() ? msg.readString(32767) : null;
+                    if ("textures".equals(name)) {
+                        if (textures != null) {
+                            conn.disconnect(Component.text("Invalid forwarded player profile", NamedTextColor.RED));
+                            return;
+                        }
+                        textures = value;
+                        textureSignature = signature;
+                    }
+                }
 
                 conn.setAddress(address);
                 GameProfile gameProfile = conn.getGameProfile();
                 gameProfile.setUuid(uuid);
                 gameProfile.setUsername(userName);
+                gameProfile.setTextures(textures);
+                gameProfile.setTexturesSignature(textureSignature);
 
                 conn.fireLoginSuccess();
             } finally {

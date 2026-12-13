@@ -179,6 +179,20 @@ class ClientConnectionTest {
         assertEquals(0, server.getConnections().getCount());
     }
 
+    @Test
+    void retainsAuthenticatedForwardedTextures() throws Exception {
+        InfoForwarding forwarding = server.getConfig().getInfoForwarding();
+        forwarding.setType(InfoForwarding.Type.MODERN);
+        forwarding.setSecretKey(SECRET);
+        ClientConnection connection = connection();
+        connection.updateVersion(Version.V1_20_2);
+        connection.updateState(State.LOGIN);
+        connection.setVelocityLoginMessageId(LOGIN_MESSAGE_ID);
+        ((EmbeddedChannel) connection.getChannel()).writeInbound(signedResponse(UUID.randomUUID(), "Player", true));
+        assertEquals("texture-value", connection.getGameProfile().getTextures());
+        assertEquals("texture-signature", connection.getGameProfile().getTexturesSignature());
+    }
+
     private ClientConnection connection() {
         EmbeddedChannel channel = new EmbeddedChannel() {
             @Override
@@ -201,6 +215,10 @@ class ClientConnectionTest {
     }
 
     private PacketLoginPluginResponse signedResponse(UUID uuid, String username) throws Exception {
+        return signedResponse(uuid, username, false);
+    }
+
+    private PacketLoginPluginResponse signedResponse(UUID uuid, String username, boolean textures) throws Exception {
         ByteMessage message = new ByteMessage(Unpooled.buffer());
         byte[] payload;
         try {
@@ -208,6 +226,11 @@ class ClientConnectionTest {
             message.writeString("127.0.0.1");
             message.writeUuid(uuid);
             message.writeString(username);
+            message.writeVarInt(textures ? 1 : 0);
+            if (textures) {
+                message.writeString("textures"); message.writeString("texture-value");
+                message.writeBoolean(true); message.writeString("texture-signature");
+            }
             payload = message.toByteArray();
         } finally {
             message.release();

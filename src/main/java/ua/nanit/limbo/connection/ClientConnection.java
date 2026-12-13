@@ -72,6 +72,7 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
     @Setter
     private int velocityLoginMessageId = -1;
     private boolean knownPacksReceived;
+    private int skinParts = -1;
 
     public ClientConnection(@NonNull Channel channel,
                             @NonNull LimboServer server,
@@ -156,7 +157,6 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
         }
 
         if (server.getStaticWorld() != null && clientVersion.equals(Version.V26_3)) {
-            fetchSkin();
             PacketLoginSuccess success = new PacketLoginSuccess();
             success.setUuid(gameProfile.getUuid());
             success.setUsername(gameProfile.getUsername() == null ? "Player" : gameProfile.getUsername());
@@ -182,7 +182,6 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
             disconnect(Component.text("The waiting area is temporarily unavailable for this client."));
             return;
         }
-        if (server.getStaticWorld() != null) fetchSkin();
         updateState(State.PLAY);
 
         Runnable sendPlayPackets = () -> {
@@ -207,6 +206,8 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
                 info.setTextures(gameProfile.getTextures());
                 info.setTexturesSignature(gameProfile.getTexturesSignature());
                 writePacket(info);
+                if (skinParts >= 0) writePacket(new ua.nanit.limbo.protocol.packets.play.PacketSkinParts(
+                        PacketSnapshots.PLAYER_ENTITY_ID, skinParts));
             } else if (server.getConfig().isUsePlayerList() || clientVersion.equals(Version.V1_16_4)) {
                 writePacket(PacketSnapshots.PACKET_PLAYER_INFO);
             }
@@ -347,38 +348,16 @@ public class ClientConnection extends ChannelInboundHandlerAdapter {
         }
     }
 
-    private void fetchSkin() {
-        UUID id = gameProfile.getUuid();
-        if (id == null || gameProfile.getTextures() != null) return;
-        try {
-            java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
-                    .connectTimeout(java.time.Duration.ofSeconds(2)).build();
-            java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
-                    .uri(java.net.URI.create("https://sessionserver.mojang.com/session/minecraft/profile/"
-                            + id.toString().replace("-", "") + "?unsigned=false"))
-                    .timeout(java.time.Duration.ofSeconds(3))
-                    .GET().build();
-            var response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
-            if (response.statusCode() != 200) return;
-            com.google.gson.JsonObject profile = com.google.gson.JsonParser.parseString(response.body()).getAsJsonObject();
-            if (!profile.has("properties") || !profile.get("properties").isJsonArray()) return;
-            for (var element : profile.getAsJsonArray("properties")) {
-                if (!element.isJsonObject()) continue;
-                com.google.gson.JsonObject property = element.getAsJsonObject();
-                if (!"textures".equals(property.has("name") ? property.get("name").getAsString() : null)) continue;
-                gameProfile.setTextures(property.has("value") ? property.get("value").getAsString() : null);
-                gameProfile.setTexturesSignature(property.has("signature") ? property.get("signature").getAsString() : null);
-                break;
-            }
-        } catch (Exception ignored) {
-            // Missing or unreachable skins are simply rendered as the default skin.
-        }
-    }
-
     private long lastLimboReturnNanos;
 
     public void rejectInvalidMovement() {
         disconnect(Component.text("Invalid movement."));
+    }
+
+    public void setSkinParts(int parts) {
+        skinParts = parts & 0x7f;
+        if (server.getStaticWorld() != null && state == State.PLAY && clientVersion == Version.V26_3)
+            sendPacket(new ua.nanit.limbo.protocol.packets.play.PacketSkinParts(PacketSnapshots.PLAYER_ENTITY_ID, skinParts));
     }
 
     public void checkLimboMovement(double x, double y, double z) {

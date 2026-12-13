@@ -134,6 +134,7 @@ public enum State {
                     map(0x07, V1_20_5, Version.getMax())
             );
 
+            serverBound.register(PacketClientInformation::new, map(0x00, V26_3, Version.getMax()));
             serverBound.register(
                     PacketPluginMessage::new,
                     map(0x01, V1_20_2, V1_20_3),
@@ -157,6 +158,7 @@ public enum State {
     },
     PLAY {
         {
+            serverBound.register(PacketClientInformation::new, map(0x0E, V26_3, Version.getMax()));
             serverBound.register(PacketMovePosition::new, map(0x1E, V26_3, Version.getMax()));
             serverBound.register(PacketMovePositionRotation::new, map(0x1F, V26_3, Version.getMax()));
             serverBound.register(PacketKeepAlive::new,
@@ -330,6 +332,7 @@ public enum State {
                     map(0x79, V26_1, V26_2),
                     map(0x7C, V26_3, Version.getMax())
             );
+            clientBound.register(PacketSkinParts::new, map(0x65, V26_3, Version.getMax()));
             clientBound.register(PacketBossBar::new,
                     map(0x0C, V1_9, V1_14_4),
                     map(0x0D, V1_15, V1_15_2),
